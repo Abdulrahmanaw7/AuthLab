@@ -165,7 +165,7 @@ dotnet run --project src/AuthLab.Api --launch-profile http
 
 ### Apidog
 
-الملف: `docs/AuthLab-step1.postman_collection.json` (Postman Collection v2.1 — فيه 6 folders و20 request
+الملف: `docs/AuthLab-step1.postman_collection.json` (Postman Collection v2.1 — فيه 6 folders و21 request
 وـ tests جاهزة).
 
 1. افتح Apidog، واعمل project جديد (أو افتح project موجود).
@@ -196,6 +196,33 @@ dotnet run --project src/AuthLab.Api --launch-profile http
 - **استيراد الـ collection في Apidog:** لسه محتاج يتجرّب. الملف JSON صالح، والـ flows اللي بيمثّلها اتجرّبت بـ HTTP مباشر.
 - الإعدادات (`MaxFailedAccessAttempts = 3`) خاصة بالـ lab، مش defaults.
 
-## 8) اللي بعد كده
+## 8) إضافة fields على جدول الـ user
+
+الـ `AppUser` بقى فيه 3 fields زيادة:
+
+| Field | النوع | ملاحظة |
+|---|---|---|
+| `DisplayName` | `string?` (حد أقصى 100) | nullable |
+| `CreatedAtUtc` | `DateTime` | الـ DB بيملّيه (`SYSUTCDATETIME()`) |
+| `IsActive` | `bool` | default = `true` |
+
+```mermaid
+flowchart LR
+    R["POST /identity/register<br/>{email, password, displayName, isActive:false}"] --> DTO["RegisterRequest<br/>(Email + Password بس)"]
+    DTO -->|"باقي الـ JSON بيتجاهل"| U["new AppUser()<br/>DisplayName = null, IsActive = true"]
+    U --> DB[("AspNetUsers<br/>CreatedAtUtc = default من الـ DB")]
+```
+
+**اللي اتجرّب:**
+- التسجيل بـ `displayName` و`isActive:false` رجّع `200` من غير أي error، لكن في الـ DB فضل `DisplayName = NULL` و`IsActive = 1`. يعني الـ endpoint **بيتجاهل** الـ fields الزيادة بصمت، مش بيرفضها.
+- الـ `/me` مفيهوش claims للـ fields الجديدة، و`/identity/manage/info` بيرجّع `email` و`isEmailConfirmed` بس.
+- تجاهل الـ field سببه إن الـ request DTO بتاع `MapIdentityApi` ملوش غير Email وPassword، **مش** إن الـ column nullable. الـ nullable/default بيحلّوا مشكلة تانية: الصفوف الموجودة وقت الـ migration.
+
+**مصيدة في الـ migration:** EF ولّد `IsActive` بـ `defaultValue: false`، يعني اليوزرز القدام كانوا هيتحوّلوا لـ inactive. اتعدّل يدوياً لـ `true` قبل التطبيق. دايماً اقرا الـ migration قبل `database update`.
+وكمان `CreatedAtUtc` للصفوف القديمة هو وقت الـ migration مش وقت إنشائهم الحقيقي.
+
+**الحل الحقيقي لملء الـ fields:** endpoint register بتاعنا فوق `UserManager` (Step 2)، أو كتابة الـ field بعد التسجيل.
+
+## 9) اللي بعد كده
 
 `step-2-jwt`: `AddIdentityCore` + `AddRoles` + login endpoint بيصدر JWT (HS256 ثم RS256).
