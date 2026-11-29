@@ -5,16 +5,21 @@ using Microsoft.AspNetCore.Identity;
 namespace AuthLab.Api.Auth;
 
 // Only these three fields can come from the client: IsActive and friends are never bound (no mass assignment).
-public record RegisterRequest(string? Email, string? Password, string? DisplayName);
+// Not named RegisterRequest: MapIdentityApi already has a schema with that name and OpenAPI would merge them.
+public record RegisterAccountRequest(string? Email, string? Password, string? DisplayName);
+
+public record RegisterAccountResponse(string Id, string? Email, string? DisplayName, DateTime CreatedAtUtc);
 
 public static class AuthEndpoints
 {
     public static void MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGroup("/auth").MapPost("/register", Register);
+        app.MapGroup("/auth").MapPost("/register", Register)
+            .Produces<RegisterAccountResponse>(StatusCodes.Status201Created)
+            .ProducesValidationProblem();
     }
 
-    static async Task<IResult> Register(RegisterRequest request, UserManager<AppUser> users)
+    static async Task<IResult> Register(RegisterAccountRequest request, UserManager<AppUser> users)
     {
         var email = request.Email?.Trim();
         var displayName = request.DisplayName?.Trim();
@@ -38,6 +43,6 @@ public static class AuthEndpoints
                 .GroupBy(e => e.Code)
                 .ToDictionary(g => g.Key, g => g.Select(e => e.Description).ToArray()));
 
-        return Results.Json(new { user.Id, user.Email, user.DisplayName, user.CreatedAtUtc }, statusCode: 201);
+        return Results.Json(new RegisterAccountResponse(user.Id, user.Email, user.DisplayName, user.CreatedAtUtc), statusCode: 201);
     }
 }

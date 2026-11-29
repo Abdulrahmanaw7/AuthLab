@@ -271,6 +271,26 @@ sequenceDiagram
 - **الـ enumeration لسه موجود:** الإيميل المكرر بيرجّع `400 DuplicateUserName`. الحل الحقيقي (رد واحد دايماً + إيميل تأكيد) في Step 7، ومحتاج email sender.
 - **مفيش حاجة هنا بتمنع التسجيل المتكرر** (rate limiting): Step 7.
 
-## 10) اللي بعد كده
+## 10) الـ OpenAPI spec في Apidog
+
+الملف `docs/AuthLab.openapi.json` متصدَّر من `/openapi/v1.json` بتاع التطبيق (OpenAPI 3.1). في Apidog: **Import ← OpenAPI/Swagger**.
+بيدّيك الـ endpoints كلها مع الـ schemas، بدل requests بس زي الـ collection. الاتنين مكمّلين لبعض: الـ spec للتوثيق والـ schemas، والـ collection للـ flows والـ tests.
+
+**الـ fields الجديدة بتظهر فين:**
+
+| Field | الـ request (`/auth/register`) | الـ response (201) | ملاحظة |
+|---|---|---|---|
+| `displayName` | ✅ مطلوب | ✅ | |
+| `createdAtUtc` | ❌ | ✅ | الـ DB بيملّيه |
+| `isActive` | ❌ | ❌ | **مفيش endpoint بيعرضه أو بيعدّله لسه** |
+
+**مصيدة اتصلّحت:** الـ record بتاعي كان اسمه `RegisterRequest`، نفس اسم الـ schema بتاع `MapIdentityApi`، فالـ OpenAPI دمجهم
+في schema واحدة (`email` و`password` بس)، و`displayName` كان هيختفي من Apidog والرد كان بيتوصف `200 OK` بدل `201`.
+اتغيّر الاسم لـ `RegisterAccountRequest`، وأضفنا `.Produces<RegisterAccountResponse>(201)` و`.ProducesValidationProblem()`.
+**الدرس:** الـ spec اللي بيتولّد تلقائي لازم يتراجع، مش بيتصدّق.
+
+لو عدّلت أي endpoint، شغّل التطبيق وصدّر الـ spec تاني.
+
+## 11) اللي بعد كده
 
 `step-2-jwt`: `AddIdentityCore` + `AddRoles` + login endpoint بيصدر JWT (HS256 ثم RS256).

@@ -965,7 +965,8 @@
                                                                                     "pm.test(\"201\", () =\u003e pm.response.to.have.status(201));",
                                                                                     "const j = pm.response.json();",
                                                                                     "pm.test(\"DisplayName saved and trimmed\", () =\u003e pm.expect(j.displayName).to.eql(\"Ahmed\"));",
-                                                                                    "pm.test(\"isActive from the client is not even in the response model\", () =\u003e pm.expect(j).to.not.have.property(\"isActive\"));"
+                                                                                    "pm.test(\"createdAtUtc is filled by the database default\", () =\u003e pm.expect(new Date(j.createdAtUtc).getTime()).to.be.above(0));",
+                                                                                    "pm.test(\"isActive is not in the response model (no endpoint exposes it yet)\", () =\u003e pm.expect(j).to.not.have.property(\"isActive\"));"
                                                                                 ],
                                                                        "type":  "text/javascript"
                                                                    },
