@@ -119,6 +119,7 @@ flowchart TD
 | POST | `/identity/refresh` | `{refreshToken}` |
 | POST | `/identity/manage/info` | محمي. بنستخدمه لتغيير الباسورد (`oldPassword`/`newPassword`) |
 | GET | `/me` | endpoint بتاعنا، بيرجّع الـ claims |
+| POST | `/auth/register` | register بتاعنا: `{email, password, displayName}` (قسم 9) |
 
 فيه endpoints تانية (`confirmEmail`, `forgotPassword`, `resetPassword`, `manage/2fa`…) — مش بنجرّبها هنا.
 الـ email sender مش متسجّل، فالـ endpoints المرتبطة بالإيميل مش هتشتغل **(افتراض، متجرّبتش)**.
@@ -165,7 +166,7 @@ dotnet run --project src/AuthLab.Api --launch-profile http
 
 ### Apidog
 
-الملف: `docs/AuthLab-step1.postman_collection.json` (Postman Collection v2.1 — فيه 6 folders و21 request
+الملف: `docs/AuthLab-step1.postman_collection.json` (Postman Collection v2.1 — فيه 7 folders و27 request
 وـ tests جاهزة).
 
 1. افتح Apidog، واعمل project جديد (أو افتح project موجود).
@@ -221,8 +222,55 @@ flowchart LR
 **مصيدة في الـ migration:** EF ولّد `IsActive` بـ `defaultValue: false`، يعني اليوزرز القدام كانوا هيتحوّلوا لـ inactive. اتعدّل يدوياً لـ `true` قبل التطبيق. دايماً اقرا الـ migration قبل `database update`.
 وكمان `CreatedAtUtc` للصفوف القديمة هو وقت الـ migration مش وقت إنشائهم الحقيقي.
 
-**الحل الحقيقي لملء الـ fields:** endpoint register بتاعنا فوق `UserManager` (Step 2)، أو كتابة الـ field بعد التسجيل.
+**الحل الحقيقي لملء الـ fields:** endpoint register بتاعنا فوق `UserManager`، وده القسم الجاي.
 
-## 9) اللي بعد كده
+## 9) Register بتاعنا: `POST /auth/register`
+
+الكود في `src/AuthLab.Api/Auth/AuthEndpoints.cs`، وبيتنادى بسطر واحد في `Program.cs`. مش محتاج `AddIdentityCore`:
+`AddIdentityApiEndpoints` أصلاً بيسجّل `UserManager<AppUser>`.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant E as POST /auth/register
+    participant U as UserManager
+    participant D as SQL Server
+
+    C->>E: {email, password, displayName, isActive:false}
+    Note over E: الـ DTO فيه 3 fields بس، isActive بيتجاهل
+    E->>E: trim + validate (email, password، displayName ≤ 100)
+    alt validation فشل
+        E-->>C: 400 {errors}
+    else
+        E->>U: CreateAsync(user, password)
+        U->>U: password validators + PBKDF2 hash + uniqueness
+        U->>D: INSERT AspNetUsers
+        U-->>E: IdentityResult
+        E-->>C: 201 {id, email, displayName, createdAtUtc} أو 400 {errors}
+    end
+```
+
+**اللي اتجرّب (HTTP حقيقي):**
+
+| الحالة | النتيجة |
+|---|---|
+| تسجيل سليم، بمسافات حوالين الإيميل والاسم و`isActive:false` | `201`، الاسم اتخزّن `Ahmed` (متقصوص)، و`IsActive=1` في الـ DB |
+| login بنفس اليوزر من `/identity/login` | `200` (نفس الـ hash، نفس الـ `UserManager`) |
+| إيميل مكرر | `400 DuplicateUserName` |
+| باسورد ضعيف | `400` بأربع قواعد (`PasswordTooShort`…) |
+| إيميل غلط | `400 InvalidEmail` |
+| باسورد ناقص واسم فاضي | `400` بالـ error الاتنين |
+| `DisplayName` أطول من 100 | `400 InvalidDisplayName`، قبل ما EF يرمي exception |
+| JSON مكسور | `400` (في Development بيظهر stack trace لأن الـ developer exception page شغّالة؛ ده مش بيحصل في Production) |
+
+**الدروس:**
+- **Mass assignment:** الـ DTO فيه 3 fields بس. لو كان بيستقبل `AppUser` نفسه، أي client كان يقدر يبعت `isActive` أو `emailConfirmed`.
+- **ليه `UserManager.CreateAsync` مش `DbContext`:** هو اللي بيعمل الـ hashing والـ validators والـ normalization (`NormalizedEmail`) والـ SecurityStamp.
+- **شكل الأخطاء متطابق مع `MapIdentityApi`** (`errors: { Code: [..] }`)، عشان الـ client يتعامل مع الاتنين بنفس الطريقة.
+- **الـ enumeration لسه موجود:** الإيميل المكرر بيرجّع `400 DuplicateUserName`. الحل الحقيقي (رد واحد دايماً + إيميل تأكيد) في Step 7، ومحتاج email sender.
+- **مفيش حاجة هنا بتمنع التسجيل المتكرر** (rate limiting): Step 7.
+
+## 10) اللي بعد كده
 
 `step-2-jwt`: `AddIdentityCore` + `AddRoles` + login endpoint بيصدر JWT (HS256 ثم RS256).

@@ -1,3 +1,4 @@
+using AuthLab.Api.Auth;
 using AuthLab.Api.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -32,6 +33,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGroup("/identity").MapIdentityApi<AppUser>();
+app.MapAuthEndpoints();
 
 app.MapGet("/me", (System.Security.Claims.ClaimsPrincipal user) => new
 {
