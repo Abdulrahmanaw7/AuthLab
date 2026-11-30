@@ -1,5 +1,8 @@
 # Step 1 — `step-1-identity-api`
 
+> **ملحوظة:** الملف ده بيوصف Step 1. على branch `step-2-jwt` الـ `/identity/*` اتشالت وبقت `/auth/login` بتصدر JWT (راجع `step-2-jwt.md`)،
+> و`docs/AuthLab.openapi.json` هناك بيوصف النسخة الجديدة. الـ collection الخاصة بـ Step 1 هي `AuthLab-step1.postman_collection.json`.
+
 > الهدف: نشغّل Authentication كامل (register / login / refresh / lockout) **من غير ما نكتب سطر auth واحد**،
 > باستخدام `AddIdentityApiEndpoints` و `MapIdentityApi`، ونلاحظ بعنينا حدودها.
 > كل رقم أو سلوك هنا متجرّب على الكود ده، إلا اللي متعلّم بـ **(افتراض)**.

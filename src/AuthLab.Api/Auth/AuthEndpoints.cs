@@ -25,20 +25,73 @@ public record RegisterAccountRequest(string? Email, string? Password, string? Di
 /// <param name="CreatedAtUtc">الوقت اللي الـ database ملّته.</param>
 public record RegisterAccountResponse(string Id, string? Email, string? DisplayName, DateTime CreatedAtUtc);
 
+/// <summary>الـ body بتاع <c>POST /auth/login</c>.</summary>
+public record LoginAccountRequest(string? Email, string? Password);
+
+/// <summary>
+/// رد الـ login الناجح (<c>200</c>).
+/// </summary>
+/// <param name="AccessToken">الـ JWT (header.payload.signature).</param>
+/// <param name="TokenType">دايماً <c>Bearer</c>: الـ client يبعته في header <c>Authorization: Bearer ...</c>.</param>
+/// <param name="ExpiresIn">عمر الـ token بالثواني. مفيش refresh token لسه (Step 3).</param>
+public record LoginAccountResponse(string AccessToken, string TokenType, int ExpiresIn);
+
 /// <summary>
 /// الـ endpoints اللي كتبناها بإيدينا فوق <see cref="UserManager{TUser}"/> (مش من <c>MapIdentityApi</c>).
 /// </summary>
 public static class AuthEndpoints
 {
     /// <summary>
-    /// بيسجّل <c>POST /auth/register</c>. الـ <c>Produces</c> بتوصف الردود في الـ OpenAPI spec
-    /// (علشان Apidog يعرض <c>201</c> و<c>400</c> صح).
+    /// بيسجّل <c>POST /auth/register</c> و<c>POST /auth/login</c>. الـ <c>Produces</c> بتوصف الردود في الـ OpenAPI spec
+    /// (علشان Apidog يعرض الأكواد صح).
     /// </summary>
     public static void MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGroup("/auth").MapPost("/register", Register)
+        var group = app.MapGroup("/auth");
+
+        group.MapPost("/register", Register)
             .Produces<RegisterAccountResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem();
+
+        group.MapPost("/login", Login)
+            .Produces<LoginAccountResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem()
+            .Produces(StatusCodes.Status401Unauthorized);
+    }
+
+    /// <summary>
+    /// الـ login: بيتأكد من الباسورد وبيصدر JWT. الـ flow:
+    /// input ناقص → <c>400</c>؛ يوزر مش موجود أو باسورد غلط أو حساب مقفول → نفس الـ <c>401</c> بالظبط.
+    /// </summary>
+    /// <remarks>
+    /// <c>CheckPasswordSignInAsync</c> مش <c>PasswordSignInAsync</c>: التاني بيعمل cookie، وإحنا API بنصدر token.
+    /// <c>lockoutOnFailure: true</c> ضروري، من غيره الـ lockout مش بيتحسب خالص.
+    /// الرد الموحد (حتى لو الحساب مقفول) بيمنع الكشف عن وجود الإيميل، لكن بيخسّر اليوزر رسالة "الحساب مقفول".
+    /// تنبيه: لو اليوزر مش موجود بنرجّع فوراً من غير hashing، فالرد أسرع من حالة الباسورد الغلط. اتقاس محلياً:
+    /// حوالي 2 ms مقابل 46 ms (عينة صغيرة)، وده فرق توقيت يكشف الإيميلات الموجودة. بيتعالج في Step 7.
+    /// </remarks>
+    static async Task<IResult> Login(
+        LoginAccountRequest request,
+        UserManager<AppUser> users,
+        SignInManager<AppUser> signInManager,
+        JwtTokenService tokens)
+    {
+        var email = request.Email?.Trim();
+        if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(request.Password))
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["InvalidCredentials"] = ["Email and password are required."],
+            });
+
+        var user = await users.FindByEmailAsync(email);
+        if (user is null)
+            return Results.Unauthorized();
+
+        var result = await signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
+        if (!result.Succeeded)
+            return Results.Unauthorized();
+
+        return Results.Ok(new LoginAccountResponse(tokens.CreateToken(user), "Bearer", tokens.ExpiresInSeconds));
     }
 
     /// <summary>
